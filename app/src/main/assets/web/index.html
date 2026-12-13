@@ -65,6 +65,7 @@ button:disabled{opacity:.4;cursor:default}
     <canvas id="cv2"></canvas>
     <div class="ovl tl"><div class="nm" id="nm">…</div><div class="ep" id="ep"></div><div class="chips" id="chips"></div></div>
     <div class="ovl br"><span class="via" id="via"></span></div>
+    <div class="ovl bl" style="pointer-events:auto;padding:8px 10px"><button id="cry" aria-label="Écouter le cri de la créature">Écouter</button></div>
     <div class="flash" id="flash"></div>
   </section>
   <section class="pan ph" id="ph" aria-label="Double hélice d'ADN en 3D">
@@ -312,6 +313,30 @@ const store=()=>{try{localStorage.setItem(KEY,JSON.stringify(best))}catch(e){}};
 /* ---------- son ---------- */
 let ac=null,sound=true;
 function tone(f,d=.12,type='sine',v=.08,delay=0){if(!sound)return;try{ac=ac||new(window.AudioContext||window.webkitAudioContext)();const o=ac.createOscillator(),g=ac.createGain(),t0=ac.currentTime+delay;o.type=type;o.frequency.setValueAtTime(f,t0);g.gain.setValueAtTime(v,t0);g.gain.exponentialRampToValueAtTime(.0001,t0+d);o.connect(g).connect(ac.destination);o.start(t0);o.stop(t0+d)}catch(e){}}
+function wake(){try{ac=ac||new(window.AudioContext||window.webkitAudioContext)();if(ac.state==='suspended')ac.resume()}catch(e){}}
+function vox(o){try{const t=ac.currentTime+(o.t0||0),g=ac.createGain(),fl=ac.createBiquadFilter();fl.type=o.ft||'lowpass';fl.frequency.setValueAtTime(o.fq||2000,t);if(o.fq1)fl.frequency.exponentialRampToValueAtTime(o.fq1,t+o.d);fl.Q.value=o.q||1;
+  g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(o.vol,t+Math.min(.08,o.d*.25));g.gain.setValueAtTime(o.vol,t+o.d*.6);g.gain.exponentialRampToValueAtTime(.0001,t+o.d);fl.connect(g);let out=g;
+  if(o.am){const am=ac.createGain(),l=ac.createOscillator(),lg=ac.createGain();am.gain.value=1-.45*o.am;l.frequency.value=o.amR||30;lg.gain.value=.45*o.am;l.connect(lg);lg.connect(am.gain);l.start(t);l.stop(t+o.d+.05);g.connect(am);out=am}
+  out.connect(ac.destination);
+  if(o.type){const os=ac.createOscillator();os.type=o.type;os.frequency.setValueAtTime(o.f0,t);os.frequency.exponentialRampToValueAtTime(o.f1||o.f0,t+o.d);
+    if(o.vib){const l=ac.createOscillator(),lg=ac.createGain();l.frequency.value=o.vibR||8;lg.gain.value=o.f0*o.vib;l.connect(lg);lg.connect(os.frequency);l.start(t);l.stop(t+o.d+.05)}
+    os.connect(fl);os.start(t);os.stop(t+o.d+.05)}
+  if(o.noise){if(!ac.nb){const b=ac.createBuffer(1,ac.sampleRate*2,ac.sampleRate),d=b.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;ac.nb=b}
+    const n=ac.createBufferSource(),ng=ac.createGain();n.buffer=ac.nb;n.loop=true;ng.gain.value=o.noise;n.connect(ng);ng.connect(fl);n.start(t);n.stop(t+o.d+.05)}}catch(e){}}
+/* le cri dépend des gènes : taille (hauteur), régime, cou, crête, ailes, lumière */
+function cry(vol){if(!C.root)return;C.root.userData.callT=now;if(!sound||!ac)return;if(ac.state==='suspended')ac.resume();vol=vol||1;const t=T,h=hash(G),sz=t.size;
+  if(!t.viable){vox({d:.6,type:'sine',f0:170,f1:110,vol:.06*vol,fq:600,vib:.04,vibR:6});return}
+  if(mode==='dino'){const b=sz*(t.neck>.66?1.3:1);
+    if(t.dWing===2){vox({d:.6,type:'sawtooth',f0:850/sz,f1:1500/sz,vol:.07*vol,fq:3600,am:.8,amR:45,noise:.15});vox({t0:.5,d:.55,type:'sawtooth',f0:1500/sz,f1:650/sz,vol:.06*vol,fq:3200,am:.8,amR:45})}
+    else if(t.app===2){vox({d:1.5,type:'sawtooth',f0:150/b,f1:208/b,vol:.1*vol,fq:650,q:5,ft:'bandpass',vib:.02,vibR:5});vox({d:1.5,type:'triangle',f0:300/b,f1:416/b,vol:.045*vol,fq:1400})}
+    else if(t.carn){vox({d:1.6,type:'sawtooth',f0:125/b,f1:58/b,vol:.12*vol,fq:1100,fq1:380,am:1,amR:24+h%10,noise:.6});vox({d:1.6,type:'square',f0:62/b,f1:40/b,vol:.05*vol,fq:520,am:1,amR:17})}
+    else if(t.neck>.66){vox({d:2.3,type:'triangle',f0:92/sz,f1:70/sz,vol:.13*vol,fq:420,vib:.03,vibR:4});vox({t0:.15,d:2,type:'sawtooth',f0:184/sz,f1:140/sz,vol:.035*vol,fq:560})}
+    else{vox({d:.95,type:'sawtooth',f0:150/b,f1:96/b,vol:.1*vol,fq:720,am:.5,amR:13,noise:.2});if(t.app===1)vox({t0:1.05,d:.35,noise:.6,vol:.08*vol,fq:900,ft:'bandpass'})}
+    return}
+  const base=620/Math.pow(sz,1.4),n=2+h%3,ty=['sine','triangle','square'][(h>>>3)%3];
+  for(let k=0;k<n;k++){const f=base*Math.pow(2,[0,3,5,7,10,12][(h>>>(k*3+5))%6]/12),up=(h>>>(k+9))&1;vox({t0:k*.16,d:.14+(k===n-1?.14:0),type:ty,f0:f*(up?.78:1.28),f1:f,vol:(ty==='square'?.035:.075)*vol,fq:f*4,vib:t.tail>5?.04:0,vibR:18})}
+  if(t.wings)vox({d:n*.16+.25,type:'sawtooth',f0:160+t.wings*25,f1:185+t.wings*25,vol:.03*vol,fq:1000,am:1,amR:62});
+  if(t.lum>.5)[1,1.5,2].forEach((m,i)=>vox({t0:n*.16+i*.08,d:.55,type:'sine',f0:base*2*m,vol:.03*vol,fq:9000}))}
 const birth=()=>[523,659,784,1046].forEach((f,i)=>tone(f,.25,'triangle',.06,i*.07));
 $('#snd').onclick=e=>{sound=!sound;e.target.textContent=sound?'Son activé':'Son coupé';e.target.setAttribute('aria-pressed',sound)};
 
@@ -427,9 +452,10 @@ function initCre(){
   sh.rotation.x=-Math.PI/2;sh.position.y=.03;sc.add(sh);
   const piv=new THREE.Group();sc.add(piv);C.dust=dust(260,14,8,0x7cf0ff);C.dust.position.y=3;sc.add(C.dust);
   Object.assign(C,{ren,sc,cam,piv,sh,ring,dist:9,cy:1.3});sizer($('#pc'),ren,cam);applyEnv();
-  let down=null;cv.addEventListener('pointerdown',e=>{down=e.clientX;C.vy=0});
-  cv.addEventListener('pointermove',e=>{if(down==null)return;const d=e.clientX-down;down=e.clientX;C.yaw+=d*.01;C.vy=d*.6});
-  ['pointerup','pointerleave'].forEach(n=>cv.addEventListener(n,()=>down=null))}
+  let down=null,mv=0;cv.addEventListener('pointerdown',e=>{down=e.clientX;C.vy=0;mv=0});
+  cv.addEventListener('pointermove',e=>{if(down==null)return;const d=e.clientX-down;down=e.clientX;mv+=Math.abs(d);C.yaw+=d*.01;C.vy=d*.6});
+  cv.addEventListener('pointerup',()=>{if(down!=null&&mv<6){wake();cry()}down=null});cv.addEventListener('pointerleave',()=>down=null);
+  $('#cry').onclick=()=>{wake();cry()}}
 function stdMat(o){return new THREE.MeshPhysicalMaterial(Object.assign({clearcoat:.25,clearcoatRoughness:.4},o))}
 function build(t){const r=(mode==='dino'&&t.viable)?buildDino(t):buildC(t);r.traverse(m=>{if(m.material&&C.clip){m.material.clippingPlanes=[C.clip];m.material.clipShadows=true}if(m.isMesh&&!(m.material.transparent&&m.material.opacity<.6))m.castShadow=true});return r}
 function buildC(t){
@@ -573,7 +599,9 @@ function animCre(dt){const r=C.root;if(!r)return;const u=r.userData,age=now-u.bo
   if(u.egg){u.egg.scale.set(.8+Math.sin(now*3)*.03,1+Math.sin(now*3)*.03,.8);u.egg.material.emissiveIntensity=.15+Math.sin(now*3)*.12}
   u.legs.forEach(l=>l.rotation.z=Math.sin(now*4+l.userData.ph)*.38);
   u.wings.forEach(w=>w.rotation.x=-w.userData.sd*(.35+Math.sin(now*(w.userData.sp||9)+w.userData.ph)*.65));
-  if(u.jaw){const c=now%6;u.jaw.rotation.z=-(c<1.2?Math.sin(c/1.2*Math.PI)*.5:.03)}
+  if(age>1&&!u.v0){u.v0=1;if(u.born>=0)cry();u.nx=now+9+Math.random()*8}else if(u.v0&&now>u.nx){cry(.55);u.nx=now+10+Math.random()*10}
+  {const c=now-(u.callT??-9);if(c<.45&&!u.dino)r.position.y+=Math.sin(c/.45*Math.PI)*.16*sz}
+  if(u.jaw){const c=now-(u.callT??-9);u.jaw.rotation.z=-(c<1.2?Math.sin(c/1.2*Math.PI)*.5:.03)}
   u.tail.forEach((s,k)=>{const q=k+1;s.position.set(u.tx-q*.21,Math.sin(q*.5+now*2.2)*.025*q+q*q*.009,Math.sin(now*2.2-q*.5)*.05*q)});
   if(u.tick)u.tick();if(u.tip&&u.tail.length){u.tip.position.copy(u.tail[u.tail.length-1].position);u.tip.scale.setScalar(1+Math.sin(now*5)*.25)}
   u.ant.forEach((a,k)=>a.children[0].parent.rotation.z+=Math.sin(now*3+k)*.004);
