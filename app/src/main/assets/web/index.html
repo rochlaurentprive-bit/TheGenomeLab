@@ -334,12 +334,13 @@ const FXS={uniforms:{tDiffuse:{value:null},uT:{value:0},uA:{value:.0012}},vertex
  fragmentShader:'uniform sampler2D tDiffuse;uniform float uT,uA;varying vec2 vUv;float rnd(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233))+uT)*43758.5453);}void main(){vec2 c=vUv-.5;float d=dot(c,c);vec2 o=c*(.25+d*3.)*uA*4.;vec3 col=vec3(texture2D(tDiffuse,vUv+o).r,texture2D(tDiffuse,vUv).g,texture2D(tDiffuse,vUv-o).b);col*=1.-d*.85;col+=(rnd(vUv*700.)-.5)*.03;gl_FragColor=vec4(col,1.);}'};
 function draw(o){o.kick=(o.kick||0)*.9;const r=o.ren;if(QHI&&r.userComp){if(r.userFx){r.userFx.uniforms.uT.value=now%10;r.userFx.uniforms.uA.value=.0004+o.kick*.006}r.userComp.render()}else r.render(o.sc,o.cam)}
 function rim(m){m.onBeforeCompile=s=>{s.fragmentShader=s.fragmentShader.replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\n float rimF=pow(1.0-clamp(abs(dot(normalize(normal),normalize(vViewPosition))),0.0,1.0),2.6);totalEmissiveRadiance+=vec3(.55,.8,.95)*rimF*.42;')};return m}
-function mkSpine(n,seg,mat){const g=new THREE.BufferGeometry(),vc=n*(seg+1),uv=new Float32Array(vc*2),idx=[];
-  for(let i=0;i<n;i++)for(let j=0;j<=seg;j++){const k=i*(seg+1)+j;uv[k*2]=i/(n-1)*3;uv[k*2+1]=.5+.5*Math.sin(j/seg*6.2831853);if(i<n-1&&j<seg){const b=k+seg+1;idx.push(k,b,k+1,k+1,b,b+1)}}
+function mkSpine(n,seg,mat,us){const g=new THREE.BufferGeometry(),vc=n*(seg+1),uv=new Float32Array(vc*2),idx=[];
+  for(let i=0;i<n;i++)for(let j=0;j<=seg;j++){const k=i*(seg+1)+j;uv[k*2]=i/(n-1)*(us||3);uv[k*2+1]=.5+.5*Math.sin(j/seg*6.2831853);if(i<n-1&&j<seg){const b=k+seg+1;idx.push(k,b,k+1,k+1,b,b+1)}}
   g.setAttribute('position',new THREE.BufferAttribute(new Float32Array(vc*3),3));g.setAttribute('normal',new THREE.BufferAttribute(new Float32Array(vc*3),3));g.setAttribute('uv',new THREE.BufferAttribute(uv,2));g.setIndex(idx);
   const m=new THREE.Mesh(g,mat);m.frustumCulled=false;m.userData={n,seg};return m}
-function updSpine(m,P,Ry,Rz){const{n,seg}=m.userData,ga=m.geometry.attributes,pos=ga.position.array,nor=ga.normal.array,T=new THREE.Vector3(),U=new THREE.Vector3(),B=new THREE.Vector3();let o=0;
-  for(let i=0;i<n;i++){const p=P[i],i0=i?i-1:0,i1=i<n-1?i+1:i;T.subVectors(P[i1],P[i0]);const L=T.length()||1;T.multiplyScalar(1/L);U.set(0,1,0).addScaledVector(T,-T.y);if(U.lengthSq()<1e-6)U.set(1,0,0);U.normalize();B.crossVectors(T,U);
+function limb(pts,mat,kz){const n=pts.length,m=mkSpine(n,14,mat,.45),P=pts.map(p=>new THREE.Vector3(p[0],p[1],p[2]||0)),Ry=pts.map(p=>p[3]);updSpine(m,P,Ry,Ry.map(r=>r*(kz||.85)),new THREE.Vector3(1,0,0));return m}
+function updSpine(m,P,Ry,Rz,ref){const{n,seg}=m.userData,ga=m.geometry.attributes,pos=ga.position.array,nor=ga.normal.array,T=new THREE.Vector3(),U=new THREE.Vector3(),B=new THREE.Vector3();let o=0;
+  for(let i=0;i<n;i++){const p=P[i],i0=i?i-1:0,i1=i<n-1?i+1:i;T.subVectors(P[i1],P[i0]);const L=T.length()||1;T.multiplyScalar(1/L);if(ref)U.copy(ref).addScaledVector(T,-T.dot(ref));else U.set(0,1,0).addScaledVector(T,-T.y);if(U.lengthSq()<1e-6)U.set(0,0,1);U.normalize();B.crossVectors(T,U);
     const ry=Math.max(Ry[i],.004),rz=Math.max(Rz[i],.004),sl=(Ry[i1]-Ry[i0])/L,q=ry/rz;
     for(let j=0;j<=seg;j++,o+=3){const an=j/seg*6.2831853,c=Math.cos(an),sn=Math.sin(an);
       pos[o]=p.x+B.x*c*rz+U.x*sn*ry;pos[o+1]=p.y+B.y*c*rz+U.y*sn*ry;pos[o+2]=p.z+B.z*c*rz+U.z*sn*ry;
@@ -454,7 +455,7 @@ function buildC(t){
   // pattes
   const p2=t.legs/2,L=t.legLen*1.5;
   for(let j=0;j<p2;j++)for(const sd of[-1,1]){const x=(p2===1?0:-.62+1.24*j/(p2-1))*t.elong,pv=new THREE.Group();pv.position.set(x,-.42,sd*.55);pv.rotation.x=sd*.28;pv.userData={sd,ph:j*Math.PI*.7+(sd>0?Math.PI:0)};
-    const leg=new THREE.Mesh(new THREE.CylinderGeometry(.1,.07,L,10),skin);leg.position.y=-L/2;pv.add(leg);
+    pv.add(limb([[0,.26,0,.01],[0,.16,0,.17],[0,0,0,.21],[.01,-.14,0,.17],[.05,-L*.5,0,.105],[.02,-L*.8,0,.075],[0,-L*.96,0,.07],[.02,-L,0,.09]],skin,.9));
     const ft=new THREE.Mesh(new THREE.SphereGeometry(.14,12,8),stdMat({color:comp,roughness:.5}));ft.scale.set(1.3,.6,1);ft.position.y=-L;pv.add(ft);root.add(pv);u.legs.push(pv)}
   // ailes
   const wm=stdMat({color:comp,emissive:comp,emissiveIntensity:.25+t.lum*.6,transparent:true,opacity:.55,side:THREE.DoubleSide,roughness:.2,metalness:.2,depthWrite:false});
@@ -515,15 +516,13 @@ function buildDino(t){
   // pattes
   let baseY;
   if(t.quad){const L=t.qLeg;for(const x of[.78,-.72])for(const sd of[-1,1]){const pv=new THREE.Group();pv.position.set(x,-.3,sd*.4);pv.userData={sd,ph:(x>0?0:Math.PI)+(sd>0?Math.PI:0)};
-      const up=new THREE.Mesh(sph,skin);up.scale.set(.27,.4,.24);up.position.y=-.12;pv.add(up);
-      const lg=new THREE.Mesh(new THREE.CylinderGeometry(.19,.15,L,14),skin);lg.position.y=-L/2;pv.add(lg);const ft=new THREE.Mesh(sph,skin);ft.scale.set(.25,.11,.22);ft.position.set(.05,-L,0);pv.add(ft);
+      const kd=x>0?-1:1;pv.add(limb([[0,.42,0,.01],[0,.3,0,.2],[0,.05,0,.31],[.02*kd,-L*.22,0,.27],[.07*kd,-L*.5,0,.18],[-.03*kd,-L*.72,0,.135],[0,-L*.9,0,.14],[.03,-L*.98,0,.18],[.03,-L-.02,0,.16]],skin,.82));const ft=new THREE.Mesh(sph,skin);ft.scale.set(.25,.11,.22);ft.position.set(.05,-L,0);pv.add(ft);
       for(const z of[-.1,0,.1]){const c=new THREE.Mesh(new THREE.SphereGeometry(.05,8,6),bone);c.position.set(.27,-L-.02,z);pv.add(c)}root.add(pv);u.legs.push(pv)}baseY=.3+t.qLeg+.08}
   else{const L=1.25;for(const sd of[-1,1]){const pv=new THREE.Group();pv.position.set(-.15,-.1,sd*.5);pv.userData={sd,ph:sd>0?Math.PI:0};
-      const th=new THREE.Mesh(sph,skin);th.scale.set(.38,.58,.27);th.position.set(.05,-.3,0);pv.add(th);
-      const sn=new THREE.Mesh(new THREE.CylinderGeometry(.12,.09,1,12),skin);aim(sn,new THREE.Vector3(.18,-.65,0),new THREE.Vector3(-.12,-L,0));pv.add(sn);
+      pv.add(limb([[.02,.38,0,.01],[.03,.26,0,.22],[.06,0,0,.36],[.12,-.3,0,.33],[.2,-.6,0,.19],[.08,-.85,0,.11],[-.08,-1.08,0,.085],[-.1,-L+.03,0,.08],[-.02,-L,0,.09]],skin,.72));
       const ft=new THREE.Mesh(sph,skin);ft.scale.set(.3,.09,.15);ft.position.set(.08,-L,0);pv.add(ft);
       for(const z of[-.08,0,.08]){const c=new THREE.Mesh(new THREE.ConeGeometry(.035,.14,6),bone);c.position.set(.4,-L,z);c.rotation.z=-Math.PI/2;pv.add(c)}root.add(pv);u.legs.push(pv)}baseY=.1+L+.09;
-    const A=.25+t.armSz*.75;for(const sd of[-1,1]){const pv=new THREE.Group();pv.position.set(.9,-.15,sd*.4);const a=new THREE.Mesh(new THREE.CylinderGeometry(.07,.05,1,8),skin),e=new THREE.Vector3(A*.55,-A,0);aim(a,new THREE.Vector3(),e);pv.add(a);
+    const A=.25+t.armSz*.75;for(const sd of[-1,1]){const pv=new THREE.Group();pv.position.set(.9,-.15,sd*.4);const e=new THREE.Vector3(A*.55,-A,0);pv.add(limb([[-.08,.14,0,.01],[-.03,.06,0,.13],[0,-.02,0,.14],[A*.1,-A*.45,0,.085],[A*.4,-A*.8,0,.06],[e.x,e.y,0,.05]],skin,.9));
       const hn=new THREE.Mesh(new THREE.SphereGeometry(.07,10,8),skin);hn.position.copy(e);pv.add(hn);
       if(t.dWing===1)for(let k=0;k<6;k++){const f=new THREE.Mesh(new THREE.PlaneGeometry(.08,.2+A*.5),cm);f.position.copy(e).multiplyScalar(.3+k*.13);f.position.x-=.12;f.rotation.z=.6+k*.12;pv.add(f)}
       root.add(pv);u.ant.push(pv)}}
