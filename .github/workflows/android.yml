@@ -31,23 +31,38 @@ jobs:
       - name: Clé de signature persistante
         uses: actions/cache@v4
         with:
-          path: ~/.android/debug.keystore
-          key: genomelab-debug-keystore-v1
+          path: ~/ci-keystore
+          key: genomelab-ci-keystore-v2
 
-      - name: Signature (facultative)
+      - name: Préparer la signature
         env:
           KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+          S_STORE_PASS: ${{ secrets.KEYSTORE_PASSWORD }}
+          S_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          S_KEY_PASS: ${{ secrets.KEY_PASSWORD }}
         run: |
           if [ -n "$KEYSTORE_B64" ]; then
             echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
-            echo "KEYSTORE_FILE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+            {
+              echo "KEYSTORE_FILE=$RUNNER_TEMP/release.jks"
+              echo "KEYSTORE_PASSWORD=$S_STORE_PASS"
+              echo "KEY_ALIAS=$S_KEY_ALIAS"
+              echo "KEY_PASSWORD=$S_KEY_PASS"
+            } >> "$GITHUB_ENV"
+          else
+            mkdir -p "$HOME/ci-keystore"
+            if [ ! -f "$HOME/ci-keystore/ci.jks" ]; then
+              keytool -genkeypair -keystore "$HOME/ci-keystore/ci.jks" -alias genomelab -keyalg RSA -keysize 2048 -validity 10000 -storepass android -keypass android -dname "CN=The Genome Lab"
+            fi
+            {
+              echo "KEYSTORE_FILE=$HOME/ci-keystore/ci.jks"
+              echo "KEYSTORE_PASSWORD=android"
+              echo "KEY_ALIAS=genomelab"
+              echo "KEY_PASSWORD=android"
+            } >> "$GITHUB_ENV"
           fi
 
       - name: Compiler l'APK
-        env:
-          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           gradle :app:assembleRelease --no-daemon
           mkdir -p out
